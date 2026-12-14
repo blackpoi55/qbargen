@@ -13,27 +13,39 @@ const FILES = [
 ];
 const MATCH = { ignoreSearch: true, ignoreVary: true };
 
-/** หาไฟล์ที่หน้านี้ต้องใช้ต่อ รวมส่วนที่โหลดทีหลัง เช่นตัวอ่าน Excel */
-const assetsIn = (text) =>
-  [...text.matchAll(/(?:chunks|media)\/[\w.~-]+\.(?:js|css|ttf|woff2?)/g)].map((m) => `/_next/static/${m[0]}`);
+/**
+ * หาไฟล์ที่ไฟล์นี้ต้องใช้ต่อ รวมส่วนที่โหลดทีหลัง เช่นตัวอ่าน Excel
+ * โฟลเดอร์ต่างกันตามที่ build: ในเครื่องเป็น static/chunks บน Vercel เป็น static/immutable/chunks
+ */
+function assetsIn(text, path) {
+  const found = [...text.matchAll(/static\/[\w.~/-]+\.(?:js|css|ttf|woff2?)/g)].map((m) => `/_next/${m[0]}`);
+  if (path.endsWith(".css")) {
+    for (const m of text.matchAll(/url\(["']?(\.[^"')]+)/g)) found.push(new URL(m[1], self.location.origin + path).pathname);
+  }
+  return found;
+}
 
 async function precache() {
   const cache = await caches.open(CACHE);
   const seen = new Set();
+  let scripts = 0;
   const visit = async (path, required) => {
     if (seen.has(path)) return;
     seen.add(path);
-    const res = await fetch(path, { cache: required && !path.startsWith("/_next/") ? "reload" : "default" });
+    const res = await fetch(path, { cache: path.startsWith("/_next/") ? "default" : "reload" });
     if (!res.ok || res.redirected) {
       if (required) throw new Error(`${path}: ${res.status}`);
-      return; // ชื่อที่ดูเหมือนไฟล์แต่ไม่มีจริง
+      return; // ชื่อใน JS ที่ดูเหมือนไฟล์แต่ไม่มีจริง
     }
+    if (path.endsWith(".js")) scripts++;
     const type = res.headers.get("content-type") || "";
     const text = /html|javascript|css/.test(type) ? await res.clone().text() : "";
     await cache.put(path, res);
-    await Promise.all(assetsIn(text).map((p) => visit(p, false)));
+    await Promise.all(assetsIn(text, path).map((p) => visit(p, !path.endsWith(".js"))));
   };
   await Promise.all([...PAGES, ...FILES].map((p) => visit(p, true)));
+  // เก็บได้แต่หน้าเปล่าถือว่าไม่สำเร็จ จะได้ไม่บอกผู้ใช้ว่าพร้อมใช้แบบไม่มีเน็ต
+  if (!scripts) throw new Error("ไม่พบไฟล์โปรแกรมในหน้าเว็บ");
 }
 
 self.addEventListener("install", (e) => e.waitUntil(precache()));
