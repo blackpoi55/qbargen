@@ -1,6 +1,7 @@
 "use client";
 
 import { prepareZXingModule, readBarcodes, type ReadResult } from "zxing-wasm/reader";
+import { currentDevice, isStandalone } from "./platform";
 import { sceneToSvg, type Scene } from "./scene";
 
 let ready = false;
@@ -52,7 +53,23 @@ export async function scanScene(scene: Scene, pxPerMm: number, many = false): Pr
   return scanImage(c.getContext("2d")!.getImageData(0, 0, c.width, c.height), { many, strict: true });
 }
 
-export function downloadBlob(data: BlobPart, type: string, name: string) {
+/**
+ * ส่งไฟล์ให้ผู้ใช้ แอปที่ติดตั้งบน iPhone/iPad ไม่มีหน้าจอดาวน์โหลดของ Safari จึงเปิดแผ่นแชร์แทน
+ * (บันทึกลงไฟล์ พิมพ์ หรือส่งต่อ) ใส่ share เพื่อบังคับใช้แผ่นแชร์บน iOS
+ */
+export async function downloadBlob(data: BlobPart, type: string, name: string, share = isStandalone()) {
+  if (share && currentDevice().os === "ios") {
+    const files = [new File([data], name, { type })];
+    if (navigator.canShare?.({ files })) {
+      try {
+        await navigator.share({ files });
+        return;
+      } catch (e) {
+        if ((e as Error).name === "AbortError") return;
+        // สร้างไฟล์นานจน iOS ไม่ถือว่ามาจากการกดปุ่มแล้ว ใช้วิธีปกติแทน
+      }
+    }
+  }
   const url = URL.createObjectURL(new Blob([data], { type }));
   const a = document.createElement("a");
   a.href = url;

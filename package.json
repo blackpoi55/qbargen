@@ -4,6 +4,8 @@
   "private": true,
   "scripts": {
     "assets": "node scripts/copy-assets.mjs",
+    "icons": "node scripts/make-icons.mjs",
+    "template": "node scripts/make-template.mjs",
     "predev": "npm run assets",
     "dev": "next dev",
     "prebuild": "npm run assets",
@@ -38,6 +40,8 @@
     "@types/react-dom": "^19",
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
+    "fflate": "^0.8.4",
+    "sharp": "^0.35.6",
     "tailwindcss": "4.3.3",
     "typescript": "^5",
     "vitest": "^5.1.2"

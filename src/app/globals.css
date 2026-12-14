@@ -1,10 +1,16 @@
 @import "tailwindcss";
 
+/* เปิดจากไอคอนแอป */
+@custom-variant standalone (@media (display-mode: standalone));
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
 @theme {
   --color-canvas: #f2f5f4;
   --color-panel: #ffffff;
+  /* พื้นรองรอบตัวอย่างป้าย */
+  --color-desk: #e2e8e6;
   --color-line: #d6dedb;
-  --color-field: #8a9995;
+  --color-field: #82918d;
   --color-ink: #14201d;
   --color-mute: #52615d;
   --color-brand: #0a675e;
@@ -19,11 +25,35 @@
   --font-sans: var(--font-plex), "Leelawadee UI", Tahoma, sans-serif;
 }
 
+:root {
+  color-scheme: light;
+}
+
+/* ตัวหนังสือบนปุ่มสีทึบใช้ text-panel จึงกลับเป็นสีเข้มเองในโหมดมืด */
+[data-theme="dark"] {
+  --color-canvas: #0f1614;
+  --color-panel: #18211f;
+  --color-desk: #2b3633;
+  --color-line: #303d39;
+  --color-field: #768882;
+  --color-ink: #e7eeec;
+  --color-mute: #a6b5b0;
+  --color-brand: #5fc9ba;
+  --color-brand-deep: #8fded3;
+  --color-brand-soft: #16362f;
+  --color-good: #79d59e;
+  --color-good-soft: #16321f;
+  --color-warn: #ebc26a;
+  --color-warn-soft: #362a10;
+  --color-bad: #ff9d90;
+  --color-bad-soft: #401d18;
+  color-scheme: dark;
+}
+
 html {
   background: var(--color-canvas);
   color: var(--color-ink);
   font-family: var(--font-sans);
-  color-scheme: light;
 }
 
 @layer base {
@@ -41,7 +71,7 @@ html {
     display: none;
   }
   dialog::backdrop {
-    background: rgb(10 25 22 / 0.45);
+    background: rgb(5 12 10 / 0.6);
   }
 }
 

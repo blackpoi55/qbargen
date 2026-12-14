@@ -15,6 +15,8 @@ npm run dev      # http://localhost:3000
 | `npm run build` แล้ว `npm start` | ใช้งานจริง |
 | `npm test` | สร้าง PDF จริงแล้วอ่านบาร์โค้ดกลับมาเทียบ (ไฟล์อยู่ใน `test-output/`) |
 | `npm run lint`, `npm run typecheck` | ตรวจโค้ด |
+| `npm run template` | สร้างไฟล์ Excel ต้นแบบใหม่ |
+| `npm run icons` | สร้างไอคอนแอปใหม่ |
 
 กล้องบนมือถือใช้ได้เฉพาะเว็บที่เป็น `https://` ส่วนบนคอมใช้ผ่าน `localhost` ได้
 
@@ -24,5 +26,6 @@ npm run dev      # http://localhost:3000
 - **สร้างหลายชุด** `/batch` พิมพ์ในตาราง วางจาก Excel นำเข้า `.xlsx`/`.csv` หรือรันเลข
 - **จัดหน้าและ PDF** `/print` เทมเพลตป้ายยา ตั้งกระดาษเอง ทดลองสแกนทุกรหัสก่อนพิมพ์
 - **ทดสอบสแกน** `/scan` กล้อง รูปภาพ หรือเครื่องยิง USB เทียบกับรายการป้าย
+- **ติดตั้งแอป** `/install` ปุ่มติดตั้งและวิธีทำบน Android, iPhone/iPad, Mac, Windows ติดตั้งแล้วใช้แบบไม่มีเน็ตได้
 
 รายละเอียดการออกแบบอยู่ที่ [docs/design.md](docs/design.md)

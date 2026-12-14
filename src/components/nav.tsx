@@ -1,8 +1,9 @@
 "use client";
 
-import { Barcode, Printer, ScanLine, Table2 } from "lucide-react";
+import { Barcode, Download, Printer, ScanLine, Table2 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { ThemeToggle } from "./theme-toggle";
 
 const TABS = [
   { href: "/", label: "สร้างเดี่ยว", Icon: Barcode },
@@ -14,9 +15,9 @@ const TABS = [
 export function Nav() {
   const path = usePathname();
   return (
-    <header className="border-line bg-panel md:sticky md:top-0 md:z-30 md:border-b">
+    <header className="border-line bg-panel border-b md:sticky md:top-0 md:z-30">
       <div className="mx-auto flex max-w-[88rem] items-center gap-8 px-4 md:px-6">
-        <Link href="/" className="hidden py-3.5 text-lg font-semibold tracking-tight md:block">
+        <Link href="/" className="py-2.5 text-lg font-semibold tracking-tight md:py-3.5">
           QBarGen
         </Link>
         <nav
@@ -40,6 +41,16 @@ export function Nav() {
             );
           })}
         </nav>
+        <div className="ml-auto flex items-center gap-1">
+          <ThemeToggle />
+          <Link
+            href="/install"
+            aria-current={path === "/install" ? "page" : undefined}
+            className="text-brand hover:bg-brand-soft aria-[current]:bg-brand-soft standalone:hidden flex min-h-10 items-center gap-2 rounded-md px-3 text-[0.95rem] font-medium whitespace-nowrap"
+          >
+            <Download aria-hidden className="size-5" /> ติดตั้งแอป
+          </Link>
+        </div>
       </div>
     </header>
   );

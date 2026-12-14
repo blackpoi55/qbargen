@@ -124,7 +124,7 @@ export function ScanPage() {
                   const ok = passed.has(item.code.trim());
                   return (
                     <li key={item.id} className="flex items-start gap-2 py-0.5">
-                      <span className={cx("mt-0.5 grid size-5 shrink-0 place-items-center rounded-full", ok ? "bg-good text-white" : "border-field border")}>{ok && <Check aria-label="สแกนแล้ว" className="size-3.5" />}</span>
+                      <span className={cx("mt-0.5 grid size-5 shrink-0 place-items-center rounded-full", ok ? "bg-good text-panel" : "border-field border")}>{ok && <Check aria-label="สแกนแล้ว" className="size-3.5" />}</span>
                       <span className="min-w-0"><span className="tabular-nums">{item.code}</span> <span className="text-mute">{item.name}</span></span>
                     </li>
                   );
@@ -169,7 +169,7 @@ const SOURCE: Record<Source, string> = { camera: "กล้อง", image: "ร�
 function Verdict({ ok }: { ok: boolean | null }) {
   if (ok === null) return <span className="bg-canvas mt-0.5 size-6 shrink-0 rounded-full" />;
   return (
-    <span className={cx("mt-0.5 grid size-6 shrink-0 place-items-center rounded-full text-white", ok ? "bg-good" : "bg-bad")}>
+    <span className={cx("mt-0.5 grid size-6 shrink-0 place-items-center rounded-full text-panel", ok ? "bg-good" : "bg-bad")}>
       {ok ? <Check aria-label="ตรง" className="size-4" /> : <X aria-label="ไม่ตรง" className="size-4" />}
     </span>
   );

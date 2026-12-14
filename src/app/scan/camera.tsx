@@ -110,7 +110,7 @@ export function CameraScanner({ onFound }: { onFound: (r: ReadResult) => void })
   return (
     <div className="space-y-3">
       {error && <Notice tone="bad">{error}</Notice>}
-      <div className={`relative overflow-hidden rounded-md bg-[#14201d] ${running ? "" : "grid min-h-64 place-items-center p-6"}`}>
+      <div className={`relative overflow-hidden rounded-md bg-[#14201d] dark:bg-black ${running ? "" : "grid min-h-64 place-items-center p-6"}`}>
         <video ref={video} playsInline muted aria-label="ภาพจากกล้อง" className={running ? "block h-auto min-h-48 w-full" : "hidden"} />
         {running && outline && (
           <svg aria-hidden viewBox={`0 0 ${outline.w} ${outline.h}`} className="absolute inset-0 h-full w-full">

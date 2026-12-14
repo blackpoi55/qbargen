@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { readSheet } from "read-excel-file/node";
 import { expect, it } from "vitest";
 import { analyze, decodeText, parseJob, parseText, sequence, toItems } from "@/lib/importer";
 import { fixThaiLayout } from "@/lib/keyboard";
@@ -34,4 +36,14 @@ it("ไฟล์งานที่เสียหายหรือไม่ใ�
   const j = parseJob(JSON.stringify({ app: "qbargen", items: [{ code: 12, qty: "3" }], design: { font: "x", padding: "big" }, sheet: { cols: 9999 } }), mk);
   expect(j.items[0]).toMatchObject({ code: "12", qty: 3 });
   expect([j.design.font, j.design.padding, j.sheet.cols]).toEqual(["sarabun", 4, 30]);
+});
+it("ไฟล์ต้นแบบ: แผ่นแรกว่าง หัวตารางจับคู่ครบทุกช่อง และตัวอย่างนำเข้าได้ตรง", async () => {
+  const file = readFileSync("public/qbargen-template.xlsx");
+  const text = (rows: unknown[][]) => rows.map((r) => r.map((c) => (c == null ? "" : String(c))));
+  const first = analyze(text(await readSheet(file)));
+  expect(first.hasHeader).toBe(true);
+  expect(first.rows).toHaveLength(1);
+  expect(first.mapping).toEqual({ code: 0, name: 1, detail: 2, lot: 3, exp: 4, qty: 5 });
+  const example = analyze(text((await readSheet(file, 2)).slice(0, 4)));
+  expect(toItems(example, mk, 1).map((i) => [i.code, i.exp, i.qty])).toEqual([["00123", "31/12/2027", 10], ["1004-087-0001", "06/2027", 5], ["DRUG-0003", "", 20]]);
 });

@@ -8,7 +8,7 @@ import type { LabelWarning } from "@/lib/label";
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 
 const BTN = {
-  primary: "bg-brand text-white hover:bg-brand-deep disabled:bg-field",
+  primary: "bg-brand text-panel hover:bg-brand-deep disabled:bg-field",
   outline: "border border-field bg-panel text-ink hover:bg-canvas disabled:text-field",
   ghost: "text-brand hover:bg-brand-soft disabled:text-field",
   danger: "text-bad hover:bg-bad-soft",
@@ -110,7 +110,7 @@ export function Switch({ label, checked, onChange }: { label: string; checked: b
       <input type="checkbox" role="switch" checked={checked} onChange={(e) => onChange(e.target.checked)} className="peer sr-only" />
       <span
         aria-hidden
-        className="bg-field peer-checked:bg-brand peer-focus-visible:outline-brand relative h-6 w-11 shrink-0 rounded-full outline-offset-2 transition-colors peer-focus-visible:outline-2 after:absolute after:top-0.5 after:left-0.5 after:size-5 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-5"
+        className="bg-field peer-checked:bg-brand peer-focus-visible:outline-brand relative h-6 w-11 shrink-0 rounded-full outline-offset-2 transition-colors peer-focus-visible:outline-2 after:absolute after:top-0.5 after:left-0.5 after:size-5 after:rounded-full after:bg-panel after:transition-transform peer-checked:after:translate-x-5"
       />
     </label>
   );
@@ -182,7 +182,7 @@ export function Notice({ tone, children, action }: { tone: keyof typeof TONE; ch
   return (
     <div className={cx("flex flex-wrap items-start gap-2.5 rounded-md px-3 py-2.5 text-[0.95rem] sm:flex-nowrap", box)}>
       <Icon aria-hidden className="mt-0.5 size-5 shrink-0" />
-      <div className="min-w-0 flex-1 break-words">{children}</div>
+      <div className="min-w-48 flex-1 break-words sm:min-w-0">{children}</div>
       {action}
     </div>
   );
@@ -239,7 +239,7 @@ export function Toaster() {
   return (
     <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-4 bottom-24 z-50 flex justify-center md:bottom-6">
       {msg && (
-        <div key={msg.key} className={cx("max-w-lg rounded-md px-4 py-3 text-white shadow-lg", msg.bad ? "bg-bad" : "bg-ink")}>
+        <div key={msg.key} className={cx("max-w-lg rounded-md px-4 py-3 text-panel shadow-lg", msg.bad ? "bg-bad" : "bg-ink")}>
           {msg.text}
         </div>
       )}

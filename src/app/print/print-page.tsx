@@ -11,6 +11,7 @@ import { compareForLabel } from "@/lib/compare";
 import { FONTS, type FontId } from "@/lib/fonts";
 import { layoutLabel, type Item, type LabelDesign } from "@/lib/label";
 import { scenesToPdf } from "@/lib/pdf";
+import { currentDevice } from "@/lib/platform";
 import { downloadBlob, safeName, scanScene } from "@/lib/scanner";
 import { checkItem, computeGrid, pageScene, paginate, type Grid, type ItemIssue, type Page, type SheetSettings } from "@/lib/sheet";
 import { useStore } from "@/lib/store";
@@ -314,7 +315,13 @@ function Output({ items, design, sheet, grid, pages, issues }: OutputProps) {
     downloadBlob(bytes as BlobPart, "application/pdf", `${safeName(base)}.pdf`);
   }
   async function printPdf() {
-    const url = URL.createObjectURL(new Blob([(await make()) as BlobPart], { type: "application/pdf" }));
+    const bytes = (await make()) as BlobPart;
+    if (currentDevice().os === "ios") {
+      // iOS สั่งพิมพ์ PDF จากหน้าเว็บตรง ๆ ไม่ได้ ใช้เมนูพิมพ์ในแผ่นแชร์
+      await downloadBlob(bytes, "application/pdf", "ป้ายยา.pdf", true);
+      return;
+    }
+    const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
     const frame = document.createElement("iframe");
     frame.style.cssText = "position:fixed;width:1px;height:1px;opacity:0;border:0;left:-10px;top:0";
     frame.onload = () => {
@@ -354,7 +361,7 @@ function Output({ items, design, sheet, grid, pages, issues }: OutputProps) {
 
       {scene && (
         <>
-          <div className="border-line mt-4 grid place-items-center rounded-md border bg-[#dfe5e3] p-3 md:p-5">
+          <div className="border-line mt-4 grid place-items-center rounded-md border bg-desk p-3 md:p-5">
             <SceneView scene={scene} label={`ตัวอย่างหน้า ${at + 1}`} className="shadow-md" style={{ width: `min(100%, calc(72dvh * ${scene.w / scene.h}), ${scene.w * 8}px)` }} />
           </div>
           <div className="mt-3 flex items-center justify-center gap-2">

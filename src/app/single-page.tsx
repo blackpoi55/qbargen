@@ -150,7 +150,7 @@ export function SinglePage() {
 
       <div className="order-first lg:sticky lg:top-20 lg:order-none">
         <Panel>
-          <div className="border-line grid min-h-40 place-items-center rounded-md border bg-[#e9edec] p-4 md:min-h-56">
+          <div className="border-line grid min-h-40 place-items-center rounded-md border bg-desk p-4 md:min-h-56">
             {scene ? (
               <SceneView scene={scene} label={`ตัวอย่าง ${sym.label}`} style={{ width: `min(100%, ${Math.max(150, scene.w * 4.5)}px)` }} />
             ) : (

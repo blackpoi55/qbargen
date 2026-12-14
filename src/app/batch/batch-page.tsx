@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, ClipboardPaste, FileUp, FolderOpen, ListOrdered, Plus, Save, Trash2 } from "lucide-react";
+import { ArrowRight, ClipboardPaste, FileDown, FileUp, FolderOpen, ListOrdered, Plus, Save, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { memo, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
 import { ImportDialog } from "@/components/import-dialog";
@@ -58,10 +58,22 @@ export function BatchPage() {
         return;
       }
       const rows = await parseFile(file);
-      if (!rows.length) throw new Error("ไฟล์นี้ไม่มีข้อมูล");
+      const { rows: filled, hasHeader } = analyze(rows);
+      if (!filled.length) throw new Error("ไฟล์นี้ไม่มีข้อมูล");
+      if (hasHeader && filled.length === 1) throw new Error("แผ่นแรกมีแต่หัวตาราง กรอกรายการตั้งแต่แถวที่ 2 แล้วบันทึกก่อนนำเข้า");
       setImportRows(rows);
     } catch (e) {
       toast(e instanceof Error ? e.message : "เปิดไฟล์ไม่ได้", true);
+    }
+  }
+
+  async function getTemplate() {
+    try {
+      const res = await fetch("/qbargen-template.xlsx");
+      if (!res.ok) throw new Error();
+      downloadBlob(await res.arrayBuffer(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "ต้นแบบรายการป้ายยา.xlsx");
+    } catch {
+      toast("โหลดไฟล์ต้นแบบไม่สำเร็จ ลองใหม่อีกครั้ง", true);
     }
   }
 
@@ -146,6 +158,11 @@ export function BatchPage() {
           <ListOrdered className="size-5" /> รันเลขอัตโนมัติ
         </Button>
       </div>
+      <p className="text-mute flex flex-wrap items-center gap-x-2 text-[0.95rem]">
+        ยังไม่มีไฟล์ Excel?
+        <Button variant="ghost" onClick={getTemplate}><FileDown className="size-5" /> โหลดไฟล์ต้นแบบ</Button>
+        <span>กรอกตามช่องแล้วกดนำเข้า ระบบจับคู่คอลัมน์ให้เอง</span>
+      </p>
 
       {clashes.length > 0 && (
         <Notice tone="bad">รหัสเดียวกันแต่ชื่อยาต่างกัน: {clashes.slice(0, 5).join(", ")}{clashes.length > 5 && ` และอีก ${clashes.length - 5} รหัส`}</Notice>
@@ -198,7 +215,7 @@ export function BatchPage() {
             <strong className="font-semibold">{items.length.toLocaleString()}</strong> รายการ รวม <strong className="font-semibold">{total.toLocaleString()}</strong> ดวง
           </p>
           <Link href="/print" className={buttonClass("primary")}>
-            ต่อไป: จัดหน้า<span className="hidden sm:inline">และออก PDF</span> <ArrowRight className="size-5" />
+            <span>ต่อไป: จัดหน้า<span className="hidden sm:inline">และออก PDF</span></span> <ArrowRight className="size-5" />
           </Link>
         </div>
       )}
