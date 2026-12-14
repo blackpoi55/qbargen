@@ -1,10 +1,16 @@
 "use client";
 
 import { prepareZXingModule, readBarcodes, type ReadResult } from "zxing-wasm/reader";
+import { agree, PHOTO_PASSES, sharpen, type Pass, type PhotoRead } from "./frame";
 import { currentDevice, isStandalone } from "./platform";
 import { sceneToSvg, type Scene } from "./scene";
 
 let ready = false;
+/** เตรียมตัวอ่านไว้ก่อน จะได้ไม่ต้องรอตอนเปิดกล้อง */
+export function warmUpScanner() {
+  prepare();
+  void prepareZXingModule({ fireImmediately: true }).catch(() => {});
+}
 function prepare() {
   if (ready) return;
   ready = true;
@@ -21,6 +27,41 @@ export async function scanImage(input: ImageData | Blob, opts: { many?: boolean;
     textMode: "Plain",
   });
   return found.filter((r) => r.isValid);
+}
+
+/** อ่านส่วนหนึ่งของวิดีโอหรือรูปด้วยวิธีที่กำหนด */
+export async function scanRegion(source: HTMLVideoElement | ImageBitmap, r: { x: number; y: number; w: number; h: number }, pass: Pass, canvas: HTMLCanvasElement): Promise<{ found: ReadResult[]; w: number; h: number }> {
+  prepare();
+  const k = Math.min(2, pass.size / Math.max(r.w, r.h));
+  const w = (canvas.width = Math.max(1, Math.round(r.w * k)));
+  const h = (canvas.height = Math.max(1, Math.round(r.h * k)));
+  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(source, r.x, r.y, r.w, r.h, 0, 0, w, h);
+  const img = ctx.getImageData(0, 0, w, h);
+  if (pass.sharpen) sharpen(img, pass.sharpen);
+  return { found: (await readBarcodes(img, pass.options)).filter((f) => f.isValid), w, h };
+}
+
+/** อ่านรูปถ่ายหลายวิธีจนทุกโค้ดในรูปได้ผลที่ยืนยันแล้ว unsure คือจำนวนจุดที่อ่านได้ไม่ตรงกัน */
+export async function scanPhoto(file: Blob): Promise<{ sure: PhotoRead[]; unsure: number }> {
+  const bitmap = await createImageBitmap(file);
+  try {
+    const canvas = document.createElement("canvas");
+    const reads: PhotoRead[] = [];
+    let result = agree(reads);
+    for (const [pass, p] of PHOTO_PASSES.entries()) {
+      const { found, w, h } = await scanRegion(bitmap, { x: 0, y: 0, w: bitmap.width, h: bitmap.height }, p, canvas);
+      for (const { text, format, position: c } of found) {
+        reads.push({ text, format, pass, x: (c.topLeft.x + c.topRight.x + c.bottomRight.x + c.bottomLeft.x) / 4 / w, y: (c.topLeft.y + c.topRight.y + c.bottomRight.y + c.bottomLeft.y) / 4 / h });
+      }
+      result = agree(reads);
+      if (result.sure.length && !result.unsure) break;
+    }
+    return result;
+  } finally {
+    bitmap.close();
+  }
 }
 
 /** วาด Scene ลง canvas ตามจำนวนพิกเซลต่อ มม. */

@@ -1,10 +1,12 @@
 "use client";
 
-import { Camera, Flashlight, VideoOff } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Camera, Check, Flashlight, VideoOff, X } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { ReadResult } from "zxing-wasm/reader";
-import { Button, Field, Notice, Select } from "@/components/ui";
-import { scanImage } from "@/lib/scanner";
+import { Button, cx, Field, Notice, Select } from "@/components/ui";
+import { AIM, aimRegion, nearestToCenter } from "@/lib/aim";
+import { CAMERA_ORDER, confirmer, PASSES } from "@/lib/frame";
+import { scanRegion, warmUpScanner } from "@/lib/scanner";
 
 function explain(e: unknown): string {
   const name = e instanceof DOMException ? e.name : "";
@@ -14,26 +16,61 @@ function explain(e: unknown): string {
   return `เปิดกล้องไม่ได้: ${e instanceof Error ? e.message : String(e)}`;
 }
 
-type Corner = { x: number; y: number };
+type Range = { min: number; max: number };
+type Caps = MediaTrackCapabilities & { torch?: boolean; zoom?: Range; focusMode?: string[] };
+const SIZE = { width: { ideal: 2560 }, height: { ideal: 1440 } };
+export interface ScanVerdict { ok: boolean | null; name: string }
 
-export function CameraScanner({ onFound }: { onFound: (r: ReadResult) => void }) {
+/** เล็งนานเท่านี้แล้วยังไม่ติด ให้แนะนำวิธีแก้ */
+const STUCK_MS = 7000;
+
+export function CameraScanner({ onFound, onStart }: { onFound: (r: ReadResult) => ScanVerdict; onStart?: () => void }) {
   const video = useRef<HTMLVideoElement>(null);
   const track = useRef<MediaStreamTrack | null>(null);
+  const tuned = useRef<Record<string, unknown>>({});
   const report = useRef(onFound);
   const [running, setRunning] = useState(false);
+  const [session, setSession] = useState(0);
+  const [live, setLive] = useState(false);
   const [deviceId, setDeviceId] = useState("");
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [torch, setTorch] = useState<boolean | null>(null);
-  const [outline, setOutline] = useState<{ w: number; h: number; shapes: Corner[][] } | null>(null);
+  const [zoom, setZoom] = useState<{ value: number; steps: number[] } | null>(null);
+  const [inFrame, setInFrame] = useState(false);
+  const [stuck, setStuck] = useState(false);
+  const [last, setLast] = useState<(ScanVerdict & { text: string }) | null>(null);
 
   useEffect(() => { report.current = onFound; });
+  useEffect(() => warmUpScanner(), []);
   // ออกจากหน้านี้แล้วปิดกล้องเสมอ (Next เก็บหน้าไว้แบบซ่อน ไม่ได้ unmount)
   useLayoutEffect(() => () => setRunning(false), []);
 
+  /** คำสั่งใหม่ล้างของเก่าทั้งหมด จึงส่งโฟกัส ซูม ไฟ และความละเอียดไปพร้อมกันทุกครั้ง */
+  const tune = useCallback(async (change: Record<string, unknown>): Promise<boolean> => {
+    const next = { ...tuned.current, ...change };
+    try {
+      await track.current?.applyConstraints({ ...SIZE, advanced: Object.entries(next).map(([k, v]) => ({ [k]: v }) as MediaTrackConstraintSet) });
+      tuned.current = next;
+      return true;
+    } catch {
+      return false; // ไม่รองรับก็ใช้ค่าเดิมของกล้องต่อได้
+    }
+  }, []);
+
+  // สลับไปแอปอื่นแล้วกลับมา มือถือมักตัดกล้องไปแล้วภาพค้าง ต้องเปิดใหม่
   useEffect(() => {
     if (!running) return;
-    let live = true;
+    const back = () => {
+      if (document.visibilityState === "visible" && (track.current?.readyState !== "live" || track.current.muted || video.current?.paused)) setSession((n) => n + 1);
+    };
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, [running]);
+
+  useEffect(() => {
+    if (!running) return;
+    let alive = true;
     let stream: MediaStream | undefined;
     const seen = new Map<string, number>();
 
@@ -46,90 +83,115 @@ export function CameraScanner({ onFound }: { onFound: (r: ReadResult) => void })
       try {
         stream = await navigator.mediaDevices.getUserMedia({
           audio: false,
-          video: { ...(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: { ideal: "environment" } }), width: { ideal: 1920 }, height: { ideal: 1080 } },
+          video: { ...(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: { ideal: "environment" } }), ...SIZE },
         });
         const el = video.current;
-        if (!live || !el) {
+        if (!alive || !el) {
           stream.getTracks().forEach((t) => t.stop());
           return;
         }
         el.srcObject = stream;
         await el.play();
-        track.current = stream.getVideoTracks()[0];
-        const caps = track.current.getCapabilities?.() as { torch?: boolean } | undefined;
+        const cam = stream.getVideoTracks()[0];
+        track.current = cam;
+        const caps = cam.getCapabilities?.() as Caps | undefined;
         setTorch(caps?.torch ? false : null);
+        tuned.current = {};
+        if (caps?.focusMode?.includes("continuous")) await tune({ focusMode: "continuous" });
+        if (caps?.zoom && caps.zoom.max >= 2) {
+          const steps = [1, 2, 3].filter((z) => z >= caps.zoom!.min && z <= caps.zoom!.max);
+          // กล้องมือถือโฟกัสใกล้มากไม่ได้ ซูม 2 เท่าทำให้ถือห่างในระยะที่ชัดแล้วโค้ดยังใหญ่พอ
+          setZoom({ value: (await tune({ zoom: 2 })) ? 2 : 1, steps });
+        }
+        if (!alive) return;
+        setLive(true);
         setDevices((await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput"));
 
         const canvas = document.createElement("canvas");
-        const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
-        while (live) {
-          if (el.videoWidth) {
-            const k = Math.min(1, 1280 / el.videoWidth);
-            const w = (canvas.width = Math.round(el.videoWidth * k));
-            const h = (canvas.height = Math.round(el.videoHeight * k));
-            ctx.drawImage(el, 0, 0, w, h);
-            const found = await scanImage(ctx.getImageData(0, 0, w, h), { many: true });
-            if (!live) break;
-            setOutline({ w, h, shapes: found.map(({ position: p }) => [p.topLeft, p.topRight, p.bottomRight, p.bottomLeft]) });
+        const confirm = confirmer();
+        let lastHit = performance.now() - 600;
+        for (let n = 0; alive; n++) {
+          if (el.videoWidth && el.clientWidth) {
+            const r = aimRegion({ w: el.videoWidth, h: el.videoHeight }, { w: el.clientWidth, h: el.clientHeight });
+            const pass = CAMERA_ORDER[n % CAMERA_ORDER.length];
+            const { found, w, h } = await scanRegion(el, r, PASSES[pass], canvas);
+            if (!alive) break;
             const now = performance.now();
-            for (const r of found) {
+            const near = nearestToCenter(found, w, h);
+            const hit = near && confirm(near.text, near.format, pass, now) ? near : undefined;
+            if (hit) {
+              lastHit = now;
               // โค้ดเดิมที่ยังค้างอยู่หน้ากล้องไม่นับซ้ำ ต้องเอาออกก่อน 1.5 วินาที
-              const last = seen.get(r.text) ?? -Infinity;
-              seen.set(r.text, now);
-              if (now - last > 1500) report.current(r);
+              const before = seen.get(hit.text) ?? -Infinity;
+              seen.set(hit.text, now);
+              if (now - before > 1500) setLast({ text: hit.text, ...report.current(hit) });
             }
+            // เลื่อนไปป้ายอื่นแล้ว ผลของป้ายเก่าต้องไม่ค้างบนภาพ
+            if (now - lastHit > 3000) setLast(null);
+            setInFrame(now - lastHit < 600);
+            setStuck(now - lastHit > STUCK_MS);
           }
-          await new Promise((r) => setTimeout(r, 90));
+          await new Promise((r) => setTimeout(r, 30));
         }
       } catch (e) {
-        if (!live) return;
+        if (!alive) return;
         setError(explain(e));
         setRunning(false);
       }
     })();
 
     return () => {
-      live = false;
+      alive = false;
       stream?.getTracks().forEach((t) => t.stop());
       track.current = null;
-      setOutline(null);
+      setLive(false);
+      setInFrame(false);
+      setStuck(false);
       setTorch(null);
+      setZoom(null);
+      setLast(null);
     };
-  }, [running, deviceId]);
+  }, [running, deviceId, session, tune]);
 
   async function toggleTorch() {
-    const next = !torch;
-    try {
-      await track.current?.applyConstraints({ advanced: [{ torch: next } as MediaTrackConstraintSet] });
-      setTorch(next);
-    } catch {
-      setTorch(null);
-    }
+    setTorch((await tune({ torch: !torch })) ? !torch : null);
+  }
+  async function changeZoom(value: number) {
+    const ok = await tune({ zoom: value });
+    setZoom((z) => (ok && z ? { ...z, value } : null));
   }
 
   return (
     <div className="space-y-3">
       {error && <Notice tone="bad">{error}</Notice>}
-      <div className={`relative overflow-hidden rounded-md bg-[#14201d] dark:bg-black ${running ? "" : "grid min-h-64 place-items-center p-6"}`}>
-        <video ref={video} playsInline muted aria-label="ภาพจากกล้อง" className={running ? "block h-auto min-h-48 w-full" : "hidden"} />
-        {running && outline && (
-          <svg aria-hidden viewBox={`0 0 ${outline.w} ${outline.h}`} className="absolute inset-0 h-full w-full">
-            {outline.shapes.map((s, i) => (
-              <polygon key={i} points={s.map((p) => `${p.x},${p.y}`).join(" ")} fill="rgb(61 220 151 / .25)" stroke="#3ddc97" strokeWidth={outline.w / 200} strokeLinejoin="round" />
-            ))}
-          </svg>
-        )}
+      <div className={cx("relative overflow-hidden rounded-md bg-[#14201d] dark:bg-black", running ? "h-[min(56dvh,30rem)] min-h-64" : "grid min-h-64 place-items-center p-6")}>
+        <video ref={video} playsInline muted aria-label="ภาพจากกล้อง" className={running ? "size-full object-cover" : "hidden"} />
+        {running && (live ? <AimFrame hit={inFrame} last={last} /> : <p role="status" className="absolute inset-0 grid place-items-center text-white/80">กำลังเปิดกล้อง…</p>)}
         {!running && (
           <div className="text-center">
-            <Button variant="primary" className="min-h-12 px-6" onClick={() => { setError(null); setRunning(true); }}>
+            <Button variant="primary" className="min-h-12 px-6" onClick={() => { setError(null); onStart?.(); setRunning(true); }}>
               <Camera className="size-5" /> เปิดกล้อง
             </Button>
             <p className="mt-3 text-sm text-white/80">ภาพจากกล้องประมวลผลในเครื่องนี้ ไม่ถูกส่งออกไปไหน</p>
           </div>
         )}
       </div>
+      {stuck && (
+        <Notice tone="warn">
+          ยังอ่านไม่ได้ ลองขยับเข้าออกจนเส้นคมชัดและเต็มกรอบ{torch === false && " หรือกดเปิดไฟ"} ถ้าเส้นบนป้ายเล็กจนติดกัน ต้องพิมพ์ใหม่ให้ใหญ่ขึ้นหรือใช้ Data Matrix
+        </Notice>
+      )}
       {running && (
         <div className="flex flex-wrap items-end gap-2">
+          {zoom && zoom.steps.length > 1 && (
+            <div role="group" aria-label="ซูม" className="flex gap-1">
+              {zoom.steps.map((z) => (
+                <Button key={z} aria-pressed={zoom.value === z} className="aria-pressed:border-brand aria-pressed:bg-brand-soft aria-pressed:text-brand-deep tabular-nums" onClick={() => changeZoom(z)}>{z}×</Button>
+              ))}
+            </div>
+          )}
+          {torch !== null && <Button aria-pressed={torch} onClick={toggleTorch}><Flashlight className="size-5" /> {torch ? "ปิดไฟ" : "เปิดไฟ"}</Button>}
+          <Button onClick={() => setRunning(false)}><VideoOff className="size-5" /> ปิดกล้อง</Button>
           {devices.length > 1 && (
             <Field label="กล้อง" className="min-w-40 flex-1">
               <Select value={deviceId} onChange={(e) => setDeviceId(e.target.value)}>
@@ -138,10 +200,40 @@ export function CameraScanner({ onFound }: { onFound: (r: ReadResult) => void })
               </Select>
             </Field>
           )}
-          {torch !== null && <Button aria-pressed={torch} onClick={toggleTorch}><Flashlight className="size-5" /> {torch ? "ปิดไฟ" : "เปิดไฟ"}</Button>}
-          <Button onClick={() => setRunning(false)}><VideoOff className="size-5" /> ปิดกล้อง</Button>
         </div>
       )}
+    </div>
+  );
+}
+
+/** กรอบเล็ง: รอบนอกมืดลง มุมทั้งสี่และเส้นกลางบอกตำแหน่งโค้ด เขียวเมื่ออ่านติด */
+function AimFrame({ hit, last }: { hit: boolean; last: (ScanVerdict & { text: string }) | null }) {
+  const color = hit ? "border-[#3ddc97]" : "border-white";
+  let tip: ReactNode = "วางโค้ดให้อยู่ในกรอบ";
+  if (last) {
+    const bad = last.ok === false;
+    tip = (
+      <span className="flex items-start justify-center gap-2">
+        {bad ? <X aria-hidden className="mt-0.5 size-5 shrink-0" /> : <Check aria-hidden className="mt-0.5 size-5 shrink-0" />}
+        <span className="min-w-0">
+          <span className="line-clamp-2 font-semibold break-all">{last.text}</span>
+          {last.ok !== null && <span className="block text-sm">{bad ? "ไม่ตรงกัน" : `ตรงกัน${last.name ? ` · ${last.name}` : ""}`}</span>}
+        </span>
+      </span>
+    );
+  }
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-lg shadow-[0_0_0_100vmax_rgb(0_0_0/.5)]" style={{ width: `${AIM.w * 100}%`, height: `${AIM.h * 100}%` }}>
+        <span className={cx("absolute top-0 left-0 size-9 rounded-tl-lg border-t-4 border-l-4", color)} />
+        <span className={cx("absolute top-0 right-0 size-9 rounded-tr-lg border-t-4 border-r-4", color)} />
+        <span className={cx("absolute bottom-0 left-0 size-9 rounded-bl-lg border-b-4 border-l-4", color)} />
+        <span className={cx("absolute right-0 bottom-0 size-9 rounded-br-lg border-r-4 border-b-4", color)} />
+        <span className={cx("absolute inset-x-4 top-1/2 h-0.5 -translate-y-1/2 rounded-full", hit ? "bg-[#3ddc97]" : "bg-[#ffd166]")} />
+      </div>
+      <p className={cx("absolute inset-x-3 bottom-2 mx-auto w-fit max-w-[calc(100%-1.5rem)] rounded-md px-3 py-1.5 text-center text-[0.95rem] text-white", !last ? "bg-black/60" : last.ok === false ? "bg-[#ae2318]" : "bg-[#17683a]")}>
+        {tip}
+      </p>
     </div>
   );
 }

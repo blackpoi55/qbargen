@@ -7,7 +7,7 @@ import { Button, buttonClass, cx, Field, Notice, Panel, Segmented, TextInput, to
 import { encode } from "@/lib/barcode";
 import { fixThaiLayout } from "@/lib/keyboard";
 import type { Item } from "@/lib/label";
-import { downloadBlob, scanImage } from "@/lib/scanner";
+import { downloadBlob, scanPhoto } from "@/lib/scanner";
 import { useStore, type ScanRecord } from "@/lib/store";
 import { matchesScan } from "@/lib/symbologies";
 import { CameraScanner } from "./camera";
@@ -16,10 +16,17 @@ type Source = ScanRecord["source"];
 type Target = "none" | "items" | "one";
 
 let audio: AudioContext | undefined;
-function beep(ok: boolean) {
+/** iOS ยอมให้มีเสียงเฉพาะเมื่อเริ่มจากการกดปุ่ม จึงเรียกตอนกดเปิดกล้อง */
+function unlockAudio() {
   try {
     audio ??= new AudioContext();
     void audio.resume();
+  } catch { /* ไม่มีเสียงก็ใช้งานต่อได้ */ }
+}
+function beep(ok: boolean) {
+  try {
+    unlockAudio();
+    if (!audio) return;
     const t = audio.currentTime;
     for (const at of ok ? [0] : [0, 0.18]) {
       const o = audio.createOscillator();
@@ -70,6 +77,7 @@ export function ScanPage() {
     const r = judge(text);
     addScan({ text, format, source: from, ...r });
     beep(r.ok !== false);
+    return r;
   }
 
   function fromUsb(raw: string) {
@@ -107,7 +115,7 @@ export function ScanPage() {
               { id: "usb", label: <><Keyboard aria-hidden className="size-5" /> เครื่องยิง</> },
             ]} />
           <div className="mt-4">
-            {source === "camera" && <CameraScanner onFound={(r) => record(r.text, r.format, "camera")} />}
+            {source === "camera" && <CameraScanner onStart={unlockAudio} onFound={(r) => record(r.text, r.format, "camera")} />}
             {source === "image" && <ImageScanner onFound={(t, f) => record(t, f, "image")} />}
             {source === "usb" && <UsbScanner onScan={fromUsb} />}
           </div>
@@ -179,7 +187,7 @@ function Latest({ scan }: { scan: ScanRecord | undefined }) {
   const tone = !scan || scan.ok === null ? "border-line bg-panel" : scan.ok ? "border-good bg-good-soft text-good" : "border-bad bg-bad-soft text-bad";
   return (
     <section aria-live="assertive" className={cx("min-h-36 rounded-lg border p-5", tone)}>
-      {!scan ? <p className="text-mute grid min-h-24 place-items-center text-center">ยังไม่มีผลสแกน ยกป้ายให้กล้องเห็นทั้งโค้ด</p> : (
+      {!scan ? <p className="text-mute grid min-h-24 place-items-center text-center">ยังไม่มีผลสแกน</p> : (
         <>
           <p className="text-lg font-semibold">{scan.ok === null ? "อ่านได้" : scan.ok ? "ตรงกับรายการ" : "ไม่ตรงกับรายการ"}</p>
           <p className="mt-1 text-2xl font-semibold break-all">{scan.text}</p>
@@ -201,11 +209,12 @@ function ImageScanner({ onFound }: { onFound: (text: string, format: string) => 
     const bad: string[] = [];
     for (const f of files) {
       try {
-        const found = await scanImage(f, { many: true });
-        if (!found.length) bad.push(f.name);
-        found.forEach((r) => onFound(r.text, r.format));
+        const { sure, unsure } = await scanPhoto(f);
+        if (!sure.length) bad.push(unsure ? `${f.name}: ภาพไม่ชัดพอ อ่านได้ไม่ตรงกัน ให้ถ่ายใกล้ขึ้นหรือใช้ไฟช่วย` : `${f.name}: ไม่พบโค้ด`);
+        else if (unsure) bad.push(`${f.name}: มีอีก ${unsure} โค้ดที่ไม่ชัดพอ`);
+        sure.forEach((r) => onFound(r.text, r.format));
       } catch {
-        bad.push(f.name);
+        bad.push(`${f.name}: เปิดรูปไม่ได้`);
       }
     }
     setMisses(bad);
@@ -237,7 +246,7 @@ function ImageScanner({ onFound }: { onFound: (text: string, format: string) => 
           <p className="text-mute mt-3">ลากรูปมาวาง หรือกด Ctrl+V ก็ได้ รูปเดียวมีหลายโค้ดได้</p>
         </div>
       </div>
-      {misses.length > 0 && <Notice tone="bad">ไม่พบโค้ดใน {misses.join(", ")}</Notice>}
+      {misses.map((m) => <Notice key={m} tone="bad">{m}</Notice>)}
     </div>
   );
 }
