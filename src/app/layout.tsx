@@ -1,0 +1,34 @@
+import type { Metadata, Viewport } from "next";
+import localFont from "next/font/local";
+import { Nav } from "@/components/nav";
+import { Toaster } from "@/components/ui";
+import "./globals.css";
+
+const plex = localFont({
+  variable: "--font-plex",
+  display: "swap",
+  src: [
+    { path: "./fonts/400Regular.ttf", weight: "400" },
+    { path: "./fonts/500Medium.ttf", weight: "500" },
+    { path: "./fonts/600SemiBold.ttf", weight: "600" },
+  ],
+});
+
+export const metadata: Metadata = {
+  title: { default: "QBarGen: สร้างบาร์โค้ดและป้ายยา", template: "%s | QBarGen" },
+  description: "สร้างบาร์โค้ดและ QR Code ทำป้ายยาหลายรายการ ออก PDF และทดสอบสแกนด้วยกล้อง",
+};
+
+export const viewport: Viewport = { themeColor: "#ffffff" };
+
+export default function RootLayout({ children }: LayoutProps<"/">) {
+  return (
+    <html lang="th" className={`${plex.variable} antialiased`}>
+      <body className="min-h-dvh pb-20 md:pb-0">
+        <Nav />
+        <main className="mx-auto max-w-[88rem] px-4 py-5 md:px-6 md:py-7">{children}</main>
+        <Toaster />
+      </body>
+    </html>
+  );
+}

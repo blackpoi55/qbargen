@@ -1,0 +1,45 @@
+{
+  "name": "qbargen",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "assets": "node scripts/copy-assets.mjs",
+    "predev": "npm run assets",
+    "dev": "next dev",
+    "prebuild": "npm run assets",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@expo-google-fonts/ibm-plex-sans-thai": "^0.4.1",
+    "@expo-google-fonts/kanit": "^0.4.1",
+    "@expo-google-fonts/sarabun": "^0.4.1",
+    "@pdf-lib/fontkit": "^1.1.1",
+    "bwip-js": "^4.11.4",
+    "lucide-react": "^1.91.0",
+    "next": "16.5.1",
+    "papaparse": "^5.7.1",
+    "pdf-lib": "^1.17.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "read-excel-file": "^9.3.27",
+    "zustand": "^5.1.0",
+    "zxing-wasm": "^3.1.9"
+  },
+  "devDependencies": {
+    "@hyzyla/pdfium": "^3.0.1",
+    "@tailwindcss/turbopack": "4.3.3",
+    "@types/node": "^26.6.12",
+    "@types/papaparse": "^5.5.3",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^10",
+    "eslint-config-next": "16.5.1",
+    "tailwindcss": "4.3.3",
+    "typescript": "^5",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,53 @@
+@import "tailwindcss";
+
+@theme {
+  --color-canvas: #f2f5f4;
+  --color-panel: #ffffff;
+  --color-line: #d6dedb;
+  --color-field: #8a9995;
+  --color-ink: #14201d;
+  --color-mute: #52615d;
+  --color-brand: #0a675e;
+  --color-brand-deep: #074d46;
+  --color-brand-soft: #e0f0ed;
+  --color-good: #17683a;
+  --color-good-soft: #e2f3e8;
+  --color-warn: #7d5200;
+  --color-warn-soft: #fdf1d6;
+  --color-bad: #ae2318;
+  --color-bad-soft: #fceae8;
+  --font-sans: var(--font-plex), "Leelawadee UI", Tahoma, sans-serif;
+}
+
+html {
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  color-scheme: light;
+}
+
+@layer base {
+  button:not(:disabled),
+  summary,
+  select,
+  label:has(input[type="file"]) {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  dialog::backdrop {
+    background: rgb(10 25 22 / 0.45);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
